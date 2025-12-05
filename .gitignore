@@ -5,3 +5,4 @@ server/models/llm/
 server/app/convo_history/*
 server/app/logs/*
 **/__pycache__/
+.vscode/
