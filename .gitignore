@@ -4,3 +4,4 @@ server/models/llm/
 .DS_Store
 server/app/convo_history/*
 server/app/logs/*
+**/__pycache__/
