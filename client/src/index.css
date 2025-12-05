@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  font-family: system-ui;
+--font-white: #DBE4DB;
+--font-gray: #6F6B6B;
+--sound-button: #2A2B2A;
+--export-button: #333433;
+--disabled-button: #1B1B1B;
+--disabled-text: #656965;
+--background: #171717;
+--background-2: #212121;
+--background-3: #2D2D2D;
+--foreground: #F0F0F0;        /* Bright but not harsh text */
+--accent-color-1: #E0E0E0;    /* Light gray (UI borders, subtle elements) */
+--accent-color-2: #8A8A8A;    /* Muted gray (secondary text/icons) */
+--accent-color-3: #8E6CDF;    /* Soft purple (primary accent) */
+--accent-color-4: #FF7E5F;    /* Warm coral (action buttons, highlights) */
+--accent-color-5: #6BFFB8;    /* Mint green (success/positive actions) */
+--accent-color-6: #252525;    /* Slightly lighter than background-2 */
+--accent-color-7: #282828;    /* Smooth transition for layered UI */
+--accent-color-8: #a98af131;
+--accent-color-9: #343434;
+
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--background);
+  line-height: 1.5;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes subtleFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-subtle-fade {
+  animation: subtleFade 0.2s ease-in;
+}
+
+
+
