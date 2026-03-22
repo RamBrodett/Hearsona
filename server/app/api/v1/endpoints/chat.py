@@ -1,3 +1,9 @@
+"""Chat WebSocket Endpoint Module.
+
+Handles real-time bidirectional communication for audio generation,
+including prompt processing, progress streaming, and abort handling.
+"""
+
 import asyncio
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from app.models.requests import QueryRequest
@@ -12,6 +18,20 @@ router = APIRouter()
 async def websocket_endpoint(
     websocket: WebSocket,
 ):
+    """Handle a persistent WebSocket connection for audio generation.
+
+    Accepts JSON messages with the following ``type`` values:
+
+    - ``"generate"``: Start audio generation from ``user_input`` and optional
+      ``settings``. Streams progress updates and returns the result.
+    - ``"abort"``: Cancel the in-progress generation and return abort status.
+
+    Sends JSON responses with types: ``"progress"``, ``"complete"``,
+    ``"error"``, or ``"abort_status"``.
+
+    Args:
+        websocket (WebSocket): The active WebSocket connection.
+    """
     hearsona_service: HearsonaService = websocket.app.state.hearsona_service
     
     await websocket.accept()
@@ -20,6 +40,14 @@ async def websocket_endpoint(
     generation_task: asyncio.Task = None
 
     def send_progress_sync(percent: int):
+        """Send a progress update to the client from a synchronous context.
+
+        Schedules a coroutine on the event loop to push a JSON progress
+        message over the WebSocket.
+
+        Args:
+            percent (int): Generation progress percentage (0–100).
+        """
         message = {"type": "progress", "percent": percent}
         asyncio.run_coroutine_threadsafe(websocket.send_json(message), loop)
 
@@ -42,6 +70,16 @@ async def websocket_endpoint(
                 settings = data.get("settings", {})
 
                 async def _run_generation():
+                    """Execute the audio generation pipeline asynchronously.
+
+                    Calls the HearsonaService prompt processor, then sends
+                    either a ``"complete"`` or ``"error"`` message over the
+                    WebSocket depending on the outcome.
+
+                    Raises:
+                        asyncio.CancelledError: If the task is cancelled
+                            via an abort request.
+                    """
                     try:
                         generation_result, assistant_reply = await hearsona_service.prompt_process(
                             user_input,
@@ -103,43 +141,3 @@ async def websocket_endpoint(
         except:
             pass 
 
-"""
-@router.post("/query", response_model=QueryResponse)
-async def query_endpoint(
-    request: QueryRequest,
-    hearsona_service: HearsonaService = Depends(get_hearsona_service)
-):
-    try:
-        generation_result, assistant_reply = await hearsona_service.prompt_process(
-            request.user_input,
-            request.settings
-        )
-
-        error_messages = [
-            "Audio generation failed. Please Try again.",
-            "Generation aborted before it began.",
-            "Audio generation was cancelled.",
-            "Audio generation failed: Invalid arguments for gen()."
-        ]
-
-        if assistant_reply in error_messages or generation_result is None:
-            return QueryResponse(status="error", message=assistant_reply)
-        
-        return QueryResponse(
-            status="success",
-            message=assistant_reply,
-            audio_base64=generation_result
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail="Internal server error")
-    
-@router.post("/interrupt", response_model=AbortionResponse)
-async def interruption_endpoint(hearsona_service: HearsonaService = Depends(get_hearsona_service)):
-    try:
-        ## Wait for the generation stops then  return successfull
-        status = await hearsona_service.abort()
-        if status:  return AbortionResponse(status="success")
-        else: return AbortionResponse(status="unsuccessful")
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail="Internal server error")"""

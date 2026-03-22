@@ -1,3 +1,9 @@
+"""Application Entrypoint Module.
+
+Creates and configures the FastAPI application with CORS middleware,
+lifespan events for model initialization/cleanup, and API routing.
+"""
+
 from fastapi import FastAPI as fAPI
 from contextlib import asynccontextmanager as aCM
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,8 +13,17 @@ from app.api.v1.router import api_router
 
 @aCM
 async def lifespan(app: fAPI):
-    """Application lifespan events"""
+    """Manage application startup and shutdown lifecycle.
 
+    On startup: instantiates and initializes the HearsonaService
+    (loads ML models into memory). On shutdown: cleans up resources.
+
+    Args:
+        app (FastAPI): The FastAPI application instance.
+
+    Yields:
+        None: Control is yielded to the application after startup completes.
+    """
     hearsona_service = HearsonaService()
     await hearsona_service.initialize()
     app.state.hearsona_service = hearsona_service
@@ -21,7 +36,14 @@ async def lifespan(app: fAPI):
 
 
 def create_app() -> fAPI:
-    """FastAPI application factory"""
+    """Create and configure the FastAPI application instance.
+
+    Applies application metadata from settings, registers CORS middleware,
+    and includes the versioned API router under the ``/api/v1`` prefix.
+
+    Returns:
+        FastAPI: A fully configured FastAPI application ready to serve.
+    """
     settings = get_settings()
 
     app = fAPI(
@@ -43,4 +65,3 @@ def create_app() -> fAPI:
     return app
 
 app = create_app()
-

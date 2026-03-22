@@ -1,3 +1,11 @@
+"""Hearsona Service Module.
+
+Orchestrates human-in-the-loop audio personalization by coordinating
+the LLM (Mistral) for prompt interpretation and the AudioLDM2 pipelines
+for sound/music generation. Manages conversation history, audio state,
+session lifecycle, and generation abort handling.
+"""
+
 import os
 import asyncio
 import io
@@ -13,10 +21,33 @@ from infrastructure.models.model_loader import ModelLoader
 from config.settings import ASSISTANT_BEHAVIOR, PROJECT_ROOT
 from config.hardware import DEVICE
 
-"""Hearsona Service Module orchestrates human in the loop audio personalization"""
+
 class HearsonaService:
+    """Core service for conversational audio generation.
+
+    Coordinates the LLM prompt parser with AudioLDM2 sound/music
+    pipelines, maintaining per-session conversation history and
+    audio generation state.
+
+    Attributes:
+        model_loader (ModelLoader): Utility for loading ML models.
+        mistral_inst_7B_Q (Llama | None): The loaded LLM instance.
+        audioldm2_pipe (AudioLDM2Pipeline | None): Sound effects pipeline.
+        audioldm2_music_pipe (AudioLDM2Pipeline | None): Music pipeline.
+        generator (torch.Generator | None): Seeded RNG for reproducible generation.
+        last_audio_seed (int | None): Seed used for the most recent generation.
+        history (list[dict]): Current session conversation turns.
+        parent_history (list[dict]): Accumulated history from previous restarts.
+        start_over_flag (bool): Whether the session has been restarted.
+        current_state (dict): Active audio generation parameters.
+    """
 
     def __init__(self):
+        """Initialize the HearsonaService with default state.
+
+        Models are not loaded here. Call ``initialize()`` to load
+        them asynchronously after construction.
+        """
 
         self.model_loader = ModelLoader()
         self.mistral_inst_7B_Q = None
@@ -40,8 +71,15 @@ class HearsonaService:
             "type": "sound"
         }
 
-    """Asynchronously initialize models and resources."""
     async def initialize(self):
+        """Asynchronously load all ML models and warm them up.
+
+        Loads the Mistral LLM, AudioLDM2 sound pipeline, and AudioLDM2
+        music pipeline in background threads. Then runs a minimal warmup
+        inference on each audio pipeline to prime GPU memory.
+
+        This method is idempotent — subsequent calls are no-ops.
+        """
         if self._initialized:
             return
         
@@ -54,7 +92,7 @@ class HearsonaService:
             None, self.model_loader.load_music_model)
         self.generator = torch.Generator(device=DEVICE)
 
-        """ Warm up models"""
+        # Warm up models with a minimal inference pass
         warmup_audio_func = functools.partial(
             self.audioldm2_pipe,
             prompt="A calm piano melody", 
@@ -79,6 +117,15 @@ class HearsonaService:
         self._initialized = True
     
     async def abort_current_process(self):
+        """Request cancellation of the in-progress audio generation.
+
+        Sets the internal abort flag and polls for up to 10 seconds
+        waiting for the generation callback to acknowledge the abort.
+
+        Returns:
+            bool: True if the generation was successfully aborted
+                within the timeout, False otherwise.
+        """
         if self._abort_flag:
             return True
         
@@ -92,9 +139,24 @@ class HearsonaService:
         self._abort_flag = False
         return False
     
-    """Wraps the blocking prompt processing in an async thread"""
-    async def prompt_process(self, user_input:str, settings: dict,
-                            progress_callback: Optional[Callable]= None) -> Tuple[Optional[str], str]:
+    async def prompt_process(self, user_input: str, settings: dict,
+                            progress_callback: Optional[Callable] = None) -> Tuple[Optional[str], str]:
+        """Process a user prompt asynchronously.
+
+        Wraps the blocking ``_blocking_prompt_process`` in a background
+        thread to keep the event loop responsive.
+
+        Args:
+            user_input (str): The user's natural-language prompt.
+            settings (dict): Optional generation overrides (duration,
+                pitch, loudness, etc.).
+            progress_callback (Optional[Callable]): A callable that
+                receives an int percentage (0-100) for progress updates.
+
+        Returns:
+            Tuple[Optional[str], str]: A tuple of
+                (audio_base64 or None, assistant_reply).
+        """
         return await asyncio.to_thread(
             self._blocking_prompt_process,
             user_input,
@@ -102,8 +164,24 @@ class HearsonaService:
             progress_callback
         )
     
-    """Main blocking prompt processing logic"""
-    def _blocking_prompt_process(self, user_input:str, settings: dict, progress_callback: Optional[Callable] = None) -> Tuple[Optional[str], str]:
+    def _blocking_prompt_process(self, user_input: str, settings: dict, progress_callback: Optional[Callable] = None) -> Tuple[Optional[str], str]:
+        """Run the full prompt-to-audio generation pipeline (blocking).
+
+        Constructs the LLM prompt from conversation history and current
+        audio state, calls Mistral for intent parsing, then dispatches
+        to the appropriate audio pipeline if generation is requested.
+
+        Args:
+            user_input (str): The user's natural-language prompt.
+            settings (dict): Optional generation overrides (duration,
+                pitch, loudness).
+            progress_callback (Optional[Callable]): A callable that
+                receives an int percentage (0-100) for progress updates.
+
+        Returns:
+            Tuple[Optional[str], str]: A tuple of
+                (audio_base64 or None, assistant_reply).
+        """
 
         self._abort_flag = False
         self.aborted_flag = False
@@ -163,8 +241,22 @@ class HearsonaService:
 
         return generation_result, assistant_reply
     
-    """Function to call the audio generation process if applicable"""
-    def _function_runner(self, llm_output:str, progress_callback: Optional[Callable]=None) -> Tuple[Optional[str], str]:
+    def _function_runner(self, llm_output: str, progress_callback: Optional[Callable] = None) -> Tuple[Optional[str], str]:
+        """Parse LLM output and dispatch audio generation if applicable.
+
+        Extracts ``gen_new(...)`` or ``gen_edit(...)`` function calls from
+        the raw LLM output, validates arguments, updates audio state,
+        and invokes the appropriate pipeline.
+
+        Args:
+            llm_output (str): Raw text output from the Mistral LLM.
+            progress_callback (Optional[Callable]): A callable that
+                receives an int percentage (0-100) for progress updates.
+
+        Returns:
+            Tuple[Optional[str], str]: A tuple of
+                (audio_base64 or None, assistant_reply).
+        """
         try:
             print(llm_output+"\n")
             seed_to_use = None
@@ -248,8 +340,32 @@ class HearsonaService:
 
         
     
-    """Audio generation logic with progress and abort handling."""
-    def _generate_audio(self, prompt:str, negative_prompt: str, audio_length: float = 5.2, seed: Optional[int]=None, progress_callback : Optional[Callable]=None, pipeline=None) -> Tuple[Optional[str], int]:
+    def _generate_audio(self, prompt: str, negative_prompt: str, audio_length: float = 5.2, seed: Optional[int] = None, progress_callback: Optional[Callable] = None, pipeline=None) -> Tuple[Optional[str], int]:
+        """Run the audio diffusion pipeline and return base64-encoded WAV.
+
+        Seeds the generator for reproducibility, executes the pipeline
+        with abort/progress callbacks, and encodes the output as a
+        base64 WAV string.
+
+        Args:
+            prompt (str): The positive audio generation prompt.
+            negative_prompt (str): The negative prompt for artifact removal.
+            audio_length (float): Duration of audio to generate in seconds.
+                Defaults to 5.2.
+            seed (Optional[int]): RNG seed for reproducibility. If None,
+                a random seed is generated.
+            progress_callback (Optional[Callable]): A callable that
+                receives an int percentage (0-100) for progress updates.
+            pipeline: The AudioLDM2Pipeline instance to use (sound or music).
+
+        Returns:
+            Tuple[Optional[str], int]: A tuple of
+                (base64_audio_string, seed_used). Returns
+                ("ABORTED", -1) if the generation was cancelled.
+
+        Raises:
+            RuntimeError: If audio generation fails for a non-abort reason.
+        """
         try:
             current_seed = seed
             if current_seed is None:
@@ -259,8 +375,17 @@ class HearsonaService:
             
             num_inference_steps = 60
 
-            """Inner function to handle both aborting and progress."""
             def pipeline_callback(step: int, timestep: int, latents: torch.FloatTensor):
+                """Diffusion step callback for abort checking and progress reporting.
+
+                Args:
+                    step (int): Current inference step index.
+                    timestep (int): Current diffusion timestep value.
+                    latents (torch.FloatTensor): Current latent tensor state.
+
+                Raises:
+                    Exception: Raises 'SoundGenerationAborted' if abort was requested.
+                """
                 if self._abort_flag:
                     self.aborted_flag = True
                     raise Exception("SoundGenerationAborted")
@@ -297,8 +422,12 @@ class HearsonaService:
                 return "ABORTED", -1
             raise RuntimeError(f"Audio generation failed: {str(e)}")
         
-    """Function to restart the context for the same user session."""
     def start_over_context(self):
+        """Restart the conversation context within the same user session.
+
+        Archives the current conversation history into parent_history
+        and resets the active history and audio state for a fresh start.
+        """
         self.start_over_flag = True
         self.parent_history.extend(self.history.copy())
         self.parent_history.append({"user": "Invoked(Start Over)", "assistant": "(Start_over Mechanism Implemented)"})
@@ -310,8 +439,12 @@ class HearsonaService:
             "type": "sound"
         }
 
-    """Function to clear context for new user session."""
     def _new_session(self):
+        """Reset all session state for a completely new user.
+
+        Clears both active and parent conversation history,
+        resets all flags, and restores default audio state.
+        """
         self.history = []
         self.parent_history = []
         self.start_over_flag = False
@@ -322,8 +455,21 @@ class HearsonaService:
             "type": "sound"
         }
 
-    """Function to export the chat history for the current user session."""
-    def export_chat(self, id, path:str = PROJECT_ROOT/'server'/'app'/'convo_history'):
+    def export_chat(self, id, path: str = PROJECT_ROOT / 'server' / 'app' / 'convo_history'):
+        """Export the current session's chat history to a text file.
+
+        Writes all conversation turns (including parent history if
+        a restart occurred) to a timestamped text file.
+
+        Args:
+            id: Unique identifier used in the export filename
+                (e.g. ``chat_{id}.txt``).
+            path (str): Directory path where the export file is saved.
+                Defaults to ``<PROJECT_ROOT>/server/app/convo_history``.
+
+        Returns:
+            bool: True if the export succeeded, False on error.
+        """
 
         os.makedirs(str(path), exist_ok=True)
         filename = os.path.join(path, f"chat_{id}.txt")
@@ -344,14 +490,22 @@ class HearsonaService:
         
         return True
     
-    """Function to change the user session"""
     def change_user(self):
+        """End the current user session and start a new one.
+
+        Exports the current chat history with a timestamp-based ID,
+        then resets all session state.
+        """
         session_id = dt.now().strftime("%Y%m%d_%H%M%S")
         self.export_chat(session_id)
         self._new_session()
 
-    """Funtion to cleans up resources"""
     def cleanup(self):
+        """Release all loaded ML models and free GPU/system memory.
+
+        Deletes references to the Mistral LLM and both AudioLDM2
+        pipelines, allowing garbage collection to reclaim resources.
+        """
         try:
             if hasattr(self, "mistral_inst_7B_Q"):
                 del self.mistral_inst_7B_Q
@@ -369,8 +523,18 @@ class HearsonaService:
             print(f"[Hearsona Cleanup Error] {e}")
         pass
 
-    """Function to strip wrapped quotes from a string"""
-    def _strip_wrapped_quotes(self, text:str) -> str:
+    def _strip_wrapped_quotes(self, text: str) -> str:
+        """Remove surrounding quotation marks from a string.
+
+        Strips leading/trailing whitespace, then removes a single
+        layer of matching single or double quotes if present.
+
+        Args:
+            text (str): The input string, possibly wrapped in quotes.
+
+        Returns:
+            str: The unwrapped, trimmed string.
+        """
         text = text.strip()
         if (text.startswith('"') and text.endswith('"')) or \
            (text.startswith("'") and text.endswith("'")):
