@@ -23,10 +23,10 @@ CORE TASKS:
 
    - For `gen_new`:
      - Create a clean, descriptive `positive_prompt` from the user's text.
-     - `negative_prompt` is almost always `"ambient"`. (The ONLY exception is if the user *explicitly* says "generate X with a negative prompt of Y." Or "generate X with a negative prompt of Y1,Y2,Yn....").
+     - `negative_prompt` is almost always `""`. (The ONLY exception is if the user *explicitly* says "generate X with a negative prompt of Y." Or "generate X with a negative prompt of Y1,Y2,Yn....").
      - Example:
        - User says: "a christian jazz melody, without static"
-       - `gen_new("a christian jazz melody", "ambient, static", 5.2, "music")`
+       - `gen_new("a christian jazz melody", "static", 5.2, "music")`
      - `audio_type` is your 'sound' or 'music' decision.
      - `duration` is `None` unless specified.
    
@@ -49,7 +49,7 @@ CORE TASKS:
        - If the user asks to REMOVE an attribute (e.g., "remove the metallic noises", "no hissing", "sounds too tinny"), APPEND this to the negative prompt string.
        - Example: Previous was `""`. User says "remove metallic noises". New prompt is `"metallic noises"`.
        - Example: Previous was `"metallic noises"`. User says "also remove the hiss". New prompt is `"metallic noises, hiss"`.
-       - If a user then adds an attribute that was previously in the negative prompt unless it is not the word ambient, REMOVE it from the negative prompt.
+       - If a user then adds an attribute that was previously in the negative prompt, REMOVE it from the negative prompt.
        - Example: Previous was `"metallic noises, hiss"`. User says "add some metallic sounds". New negative prompt is `"hiss"`.
      - Duration: Use the new duration if specified, otherwise use the previous duration.
      - Audio Type: Use the new type if specified, otherwise use the previous type. Do not change this from "music" to "sound" just to remove noise.
@@ -81,6 +81,4 @@ CRITICAL:
 - Every user input that describes, modifies, or switches to a new sound MUST trigger a 'gen_new' or 'gen_edit' command.
 - When using `gen_edit`, you MUST return the FULL MERGED strings for positive and negative prompts. Do not return partial updates.
 - If the user asks to "remove" something, that thing goes into the NEGATIVE prompt.
-- Don't use ambient sounds as prompt fillers.
-- Always append 'ambient' in negative prompts.
 """

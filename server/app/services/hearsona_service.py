@@ -256,7 +256,7 @@ class HearsonaService:
             
             self.generator.manual_seed(current_seed)
             
-            num_inference_steps = 50
+            num_inference_steps = 60
 
             """Inner function to handle both aborting and progress."""
             def pipeline_callback(step: int, timestep: int, latents: torch.FloatTensor):
