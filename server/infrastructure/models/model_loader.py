@@ -4,6 +4,7 @@ from pathlib import Path
 from llama_cpp import Llama
 from diffusers import AudioLDM2Pipeline, DPMSolverMultistepScheduler
 from config.settings import PROJECT_ROOT
+from config.hardware import DEVICE, IS_MPS, IS_CPU
 
 class ModelLoader:
     """Simple utility class for loading pre-trained models."""
@@ -20,10 +21,10 @@ class ModelLoader:
         return Llama(
             model_path=str(model_path),
             n_ctx=12288,
-            n_gpu_layers=32,
+            n_gpu_layers=0 if IS_CPU else 32,
             n_threads=n_threads,
             verbose=False,
-            use_mps=True
+            use_mps=IS_MPS
         )
     
     def load_audio_model(self) -> AudioLDM2Pipeline:
@@ -32,10 +33,10 @@ class ModelLoader:
 
         pipe = AudioLDM2Pipeline.from_pretrained(
             model_path,
-            torch_dtype=torch.float16,
+            torch_dtype=torch.float32 if IS_CPU else torch.float16,
         )
         pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
-        pipe.to("mps")
+        pipe.to(DEVICE)
         pipe.set_progress_bar_config(disable=True)
         return pipe
     
@@ -45,10 +46,10 @@ class ModelLoader:
 
         pipe = AudioLDM2Pipeline.from_pretrained(
             model_path,
-            torch_dtype=torch.float16,
+            torch_dtype=torch.float32 if IS_CPU else torch.float16,
         )
         pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
         
-        pipe.to("mps")
+        pipe.to(DEVICE)
         pipe.set_progress_bar_config(disable=True)
         return pipe

@@ -11,6 +11,7 @@ import torch
 import base64
 from infrastructure.models.model_loader import ModelLoader
 from config.settings import ASSISTANT_BEHAVIOR, PROJECT_ROOT
+from config.hardware import DEVICE
 
 """Hearsona Service Module orchestrates human in the loop audio personalization"""
 class HearsonaService:
@@ -51,7 +52,7 @@ class HearsonaService:
             None, self.model_loader.load_audio_model)
         self.audioldm2_music_pipe = await loop.run_in_executor(
             None, self.model_loader.load_music_model)
-        self.generator = torch.Generator(device="mps")
+        self.generator = torch.Generator(device=DEVICE)
 
         """ Warm up models"""
         warmup_audio_func = functools.partial(
