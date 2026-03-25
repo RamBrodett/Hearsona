@@ -6,3 +6,4 @@ server/app/convo_history/*
 server/app/logs/*
 **/__pycache__/
 .vscode/
+convo_history/*
