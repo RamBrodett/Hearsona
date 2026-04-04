@@ -236,7 +236,7 @@ function MainApplication() {
     if (exportStatus === 'ready') {
       pollingIntervalId = setInterval(async () => {
         try {
-          const polling_res = await fetch('api/export/status');
+          const polling_res = await fetch('/api/export/status/');
           const polling_data = await polling_res.json();
           if (polling_data.status === "picked_up" || polling_data.status === "idle") {
             setExportStatus(polling_data.status);
@@ -406,7 +406,7 @@ function MainApplication() {
     try {
       const response = USE_MOCK_API
         ? await mockAPI.sessionRestart()
-        : await fetch('api/sessions/restart', { method: 'POST' }).then(res => res.json());
+        : await fetch('/api/sessions/restart/', { method: 'POST' }).then(res => res.json());
       if (response.status === "success") {
         alert("New session started");
         versions.forEach(version => {
@@ -429,7 +429,7 @@ function MainApplication() {
     try {
       const response = USE_MOCK_API
         ? await mockAPI.sessionNew()
-        : await fetch('api/sessions/new', { method: 'POST' }).then(res => res.json());
+        : await fetch('/api/sessions/new/', { method: 'POST' }).then(res => res.json());
       if (response.status === "success") {
         const logText = logs.join('\n');
         const blob = new Blob([logText], { type: 'text/plain' });
@@ -462,7 +462,7 @@ function MainApplication() {
     const fileName = prompt("Enter ID:", "Id Here");
     if (!fileName) return;
     try {
-      const response = await fetch('api/sessions/export', {
+      const response = await fetch('/api/sessions/export/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id_input: fileName }),
@@ -478,7 +478,7 @@ function MainApplication() {
   const audioExport = useCallback(async (version) => {
     if (!version) return;
     try {
-      const response = await fetch('api/export', {
+      const response = await fetch('/api/export/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sound_data: version.base64 }),
