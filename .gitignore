@@ -1,6 +1,6 @@
 client/node_modules/
-server/models/audio/
-server/models/llm/
+server/models/audio/*
+server/models/llm/*
 .DS_Store
 server/app/convo_history/*
 server/app/logs/*
